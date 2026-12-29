@@ -1,220 +1,1050 @@
-<!DOCTYPE html>
-<html lang="en">
-	<head>
-		<meta charset="utf-8">
-		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
-		<title>Slice & Fill</title>
-		<style>
-html, body, #canvas {
-	margin: 0;
-	padding: 0;
-	border: 0;
-}
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Slice &amp; Fill: Today's Daily</title>
+<meta name="apple-itunes-app" content="app-id=6836995577">
+<meta name="theme-color" content="#1e1b2e">
+<meta name="description" content="Play today's Slice &amp; Fill Daily puzzle free in your browser. Get on the leaderboard in the app.">
+<meta property="og:title" content="Slice &amp; Fill: Today's Daily">
+<meta property="og:description" content="One new puzzle every day. Cut the shapes, clear the board, beat the clock.">
+<meta property="og:image" content="https://2kcoder-trader.github.io/img/1_hero.jpg">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="../img/icon.png"><link rel="apple-touch-icon" href="../img/icon.png">
+<!-- The web Daily (v2): a tiny standalone page, no engine. The day's puzzle comes from our Worker
+     (GET /v1/daily_level, baked from the app's own generator by dev/web_bake.gd); the rules are game.gd / sf.gd's. -->
+<style>
+:root{--ink:#1e1b2e;--gold:#ffd43b;--cyan:#3fd8ff;--pink:#f783ac;--card:#2b2740;--font:ui-rounded,"SF Pro Rounded",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#1e1b2e;color:#fff;font-family:var(--font);overflow:hidden;overscroll-behavior:none;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+canvas{position:fixed;left:0;top:0;width:100vw;height:100vh;display:block}
+#cv{touch-action:none}
+.scr{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;
+  padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom))}
+.scr.on{display:flex}
+.dim{background:rgba(14,11,26,.78)}
+h1{margin:6px 0 2px;font-size:clamp(40px,12vw,56px);font-weight:900;letter-spacing:.5px;text-shadow:0 0 18px var(--pink),0 3px 0 #b5487a}
+.date{color:var(--cyan);font-weight:800;font-size:clamp(17px,5vw,22px);text-shadow:0 0 10px rgba(63,216,255,.6);margin-bottom:26px}
+.btn{display:block;width:min(78vw,320px);margin:10px auto;padding:16px 10px 13px;border:0;border-radius:24px;font:900 26px var(--font);
+  color:var(--ink);text-decoration:none;cursor:pointer;background:var(--c);border-bottom:8px solid var(--d);transition:transform .06s}
+.btn:active{transform:translateY(4px);border-bottom-width:4px;margin-bottom:14px}
+.play{--c:#3fd8ff;--d:#2c97b3;font-size:34px;padding:20px 10px 17px}
+.get{--c:#ffd43b;--d:#b39429}
+.note{color:rgba(255,255,255,.6);font-size:15px;margin:8px 0 0;text-shadow:0 1px 3px rgba(0,0,0,.7)}
+.foot{position:absolute;bottom:max(14px,env(safe-area-inset-bottom));left:0;right:0;font-size:13px;color:rgba(255,255,255,.45)}
+.foot a{color:rgba(255,255,255,.6);text-decoration:none;padding:8px;text-shadow:0 1px 3px rgba(0,0,0,.7)}
+.big{font-size:clamp(24px,7vw,30px);font-weight:900;margin:8px 0}
+.stars{font-size:54px;letter-spacing:6px;margin:4px 0 6px;color:#4a4370}
+.stars b{color:var(--gold);text-shadow:0 0 14px rgba(255,212,59,.6);display:inline-block;animation:pop .35s both}
+.stars b:nth-child(2){animation-delay:.15s}.stars b:nth-child(3){animation-delay:.3s}
+@keyframes pop{0%{transform:scale(0)}70%{transform:scale(1.25)}100%{transform:scale(1)}}
+#hud{position:fixed;display:none;pointer-events:none}
+#hud.on{display:block}
+#clock{position:absolute;left:0;right:0;text-align:center;font-weight:900;color:#fff;text-shadow:0 0 12px var(--pink),0 3px 0 #b5487a;font-variant-numeric:tabular-nums}
+.ib{position:absolute;pointer-events:auto;border:0;background:#4a4370;border-bottom:6px solid #353057;border-radius:18px;color:#fff;font:900 34px var(--font);
+  display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.ib:active{transform:translateY(3px);border-bottom-width:3px}
+#goals{position:absolute;left:8%;right:8%;background:rgba(43,39,64,.94);border-radius:22px;padding:10px 18px;text-align:left;font-size:17px;
+  font-weight:800;opacity:0;transition:opacity .3s;pointer-events:none;color:#fff}
+#goals div{margin:5px 0}#goals span{display:inline-block;width:70px;color:var(--gold)}
+</style></head>
+<body>
+<canvas id="bg"></canvas>
+<canvas id="cv"></canvas>
+<div id="hud">
+  <button class="ib" id="back" aria-label="Back">&#8249;</button>
+  <div id="clock">0:00</div>
+  <button class="ib" id="restart" aria-label="Restart">&#8635;</button>
+  <div id="goals"></div>
+</div>
 
-body {
-	color: white;
-	background-color: black;
-	overflow: hidden;
-	touch-action: none;
-}
+<div class="scr on" id="start">
+  <svg width="150" height="120" viewBox="0 0 150 120" aria-hidden="true">
+    <g stroke-linecap="round"><path d="M38 96 L22 14" stroke="#3fd8ff" stroke-width="9"/><path d="M38 96 L22 14" stroke="#fff" stroke-width="3"/>
+    <path d="M112 96 L128 14" stroke="#3fd8ff" stroke-width="9"/><path d="M112 96 L128 14" stroke="#fff" stroke-width="3"/>
+    <path d="M30 92h16M104 92h16" stroke="#ffd43b" stroke-width="6"/></g>
+    <rect x="45" y="40" width="60" height="56" rx="12" fill="#b5487a"/><rect x="45" y="40" width="60" height="50" rx="12" fill="#f783ac"/>
+    <rect x="54" y="45" width="42" height="7" rx="3.5" fill="#fbc3d9"/>
+    <circle cx="65" cy="66" r="7" fill="#fff"/><circle cx="86" cy="66" r="7" fill="#fff"/><circle cx="67" cy="67" r="3.5" fill="#1e1b2e"/><circle cx="84" cy="67" r="3.5" fill="#1e1b2e"/>
+    <path d="M70 80 q5 3 10 0" stroke="#1e1b2e" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+    <circle cx="38" cy="92" r="8" fill="#fbc3d9"/><circle cx="112" cy="92" r="8" fill="#fbc3d9"/></svg>
+  <h1>Slice &amp; Fill</h1>
+  <div class="date" id="date">Today's Daily</div>
+  <button class="btn play" id="play">Play</button>
+  <a class="btn get" id="get1" href="https://apps.apple.com/app/id6836995577">Get the app</a>
+  <p class="note">Leaderboard is in the app</p>
+  <div class="foot"><a id="terms" href="https://2kcoder-trader.github.io/terms.html">Terms</a> · <a id="privacy" href="https://2kcoder-trader.github.io/privacy.html">Privacy</a></div>
+</div>
 
-#canvas {
-	display: block;
-}
+<div class="scr dim" id="res">
+  <div class="stars" id="stars"></div>
+  <div class="big" id="line"></div>
+  <p class="note" style="margin-bottom:18px">Leaderboard is in the app</p>
+  <a class="btn get" id="get2" href="https://apps.apple.com/app/id6836995577">Get the app</a>
+  <button class="btn play" id="again" style="font-size:26px;padding:16px 10px 13px">Play again</button>
+</div>
 
-#canvas:focus {
-	outline: none;
-}
+<div class="scr dim" id="err">
+  <div class="big">Couldn't load today's puzzle</div>
+  <button class="btn play" id="retry" style="font-size:26px;padding:16px 10px 13px">Retry</button>
+  <a class="btn get" id="get3" href="https://apps.apple.com/app/id6836995577">Get the app</a>
+</div>
 
-#status, #status-splash, #status-progress {
-	position: absolute;
-	left: 0;
-	right: 0;
-}
-
-#status, #status-splash {
-	top: 0;
-	bottom: 0;
-}
-
-#status {
-	background-color: #1e1b2e;
-	display: flex;
-	flex-direction: column;
-	justify-content: center;
-	align-items: center;
-	visibility: hidden;
-}
-
-#status-splash {
-	max-height: 100%;
-	max-width: 100%;
-	margin: auto;
-}
-
-#status-splash.show-image--false {
-	display: none;
-}
-
-#status-splash.fullsize--true {
-	height: 100%;
-	width: 100%;
-	object-fit: contain;
-}
-
-#status-splash.use-filter--false {
-	image-rendering: pixelated;
-}
-
-#status-progress, #status-notice {
-	display: none;
-}
-
-#status-progress {
-	bottom: 10%;
-	width: 50%;
-	margin: 0 auto;
-}
-
-#status-notice {
-	background-color: #5b3943;
-	border-radius: 0.5rem;
-	border: 1px solid #9b3943;
-	color: #e0e0e0;
-	font-family: 'Noto Sans', 'Droid Sans', Arial, sans-serif;
-	line-height: 1.3;
-	margin: 0 2rem;
-	overflow: hidden;
-	padding: 1rem;
-	text-align: center;
-	z-index: 1;
-}
-		</style>
-		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
-<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
-<meta name="apple-itunes-app" content="app-id=6836995577"><meta name="theme-color" content="#1e1b2e"><meta name="description" content="Play today's Slice &amp; Fill Daily puzzle free in your browser. Get on the leaderboard in the app."><meta property="og:title" content="Slice &amp; Fill: Today's Daily"><meta property="og:description" content="One new puzzle every day. Cut the shapes, clear the board, beat the clock."><meta property="og:image" content="https://2kcoder-trader.github.io/daily/index.icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><style>html,body{background:#1e1b2e;overscroll-behavior:none;touch-action:none}</style>
-	</head>
-	<body>
-		<canvas id="canvas">
-			Your browser does not support the canvas tag.
-		</canvas>
-
-		<noscript>
-			Your browser does not support JavaScript.
-		</noscript>
-
-		<div id="status">
-			<img id="status-splash" class="show-image--true fullsize--true use-filter--true" src="index.png" alt="">
-			<progress id="status-progress"></progress>
-			<div id="status-notice"></div>
-		</div>
-
-		<script src="index.js"></script>
-		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":3696740,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
-const GODOT_THREADS_ENABLED = false;
-const engine = new Engine(GODOT_CONFIG);
-
+<script>
+'use strict';
 (function () {
-	const statusOverlay = document.getElementById('status');
-	const statusProgress = document.getElementById('status-progress');
-	const statusNotice = document.getElementById('status-notice');
+// ------------------------------------------------------------------ constants (game.gd / sf.gd / board.gd)
+const API = 'https://slicefill-api.kaidenkrenek.workers.dev';
+const BUILD = 'w100';                       // web page builds: w100, w101, ... (the old Godot export sent w61)
+const Q = new URLSearchParams(location.search);
+const PROBE = Q.get('probe') === '1', AUTOPLAY = Q.get('autoplay') === '1', NOTRACK = Q.get('notrack') === '1';
+const N = 8, CS = 72, BX = 72, BY = 600, ACX = 360, ACY = 360, LIFT = -120, FH = 1270;   // FH: room under the board for the finger (a dragged shape floats 120 above it)
+const JAM = 20, ICE = 21, GOO = 23;
+const COLORS = [null, '#ff6b6b', '#ffa94d', '#ffd43b', '#69db7c', '#4dabf7', '#b197fc', '#f783ac'];
+const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const PTS_LINE = 100, PTS_JAM = 50, PTS_ICE = 20, PTS_DEFUSE = 150;
+const $ = id => document.getElementById(id);
+const FONT = '800 30px ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
-	let initializing = true;
-	let statusMode = '';
+// ------------------------------------------------------------------ colors (Godot's Color.darkened / lightened / lerp)
+function rgb(h) { return [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255]; }
+const css = (c, a = 1) => `rgba(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)},${a})`;
+const dark = (c, k) => c.map(v => v * (1 - k));
+const light = (c, k) => c.map(v => v + (1 - v) * k);
+const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
 
-	function setStatusMode(mode) {
-		if (statusMode === mode || !initializing) {
-			return;
-		}
-		if (mode === 'hidden') {
-			statusOverlay.remove();
-			initializing = false;
-			return;
-		}
-		statusOverlay.style.visibility = 'visible';
-		statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
-		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
-		statusMode = mode;
-	}
+// ------------------------------------------------------------------ rules (pure: sf.gd)
+const filled = v => (v >= 1 && v <= 7) || v === GOO;
+const ck = (x, y) => x + ',' + y;
+function components(cells) {
+  const left = new Map();
+  for (const c of cells) left.set(ck(c[0], c[1]), c);
+  const comps = [];
+  while (left.size) {
+    const [k0, start] = left.entries().next().value;
+    left.delete(k0);
+    const comp = [start], stack = [start];
+    while (stack.length) {
+      const c = stack.pop();
+      for (const d of DIRS) {
+        const k = ck(c[0] + d[0], c[1] + d[1]);
+        if (left.has(k)) { const n = left.get(k); left.delete(k); comp.push(n); stack.push(n); }
+      }
+    }
+    comps.push(comp);
+  }
+  return comps;
+}
+const lineValue = (c, axis) => axis === 0 ? c[0] : axis === 1 ? c[1] : axis === 2 ? c[0] - c[1] : c[0] + c[1];
+function cutCells(cells, axis, k) {
+  const sides = [[], []];
+  for (const c of cells) sides[lineValue(c, axis) < k ? 0 : 1].push(c);
+  if (!sides[0].length || !sides[1].length) return [];
+  const out = [];
+  for (let s = 0; s < 2; s++) for (const comp of components(sides[s])) {
+    let ox = 999, oy = 999;
+    for (const c of comp) { ox = Math.min(ox, c[0]); oy = Math.min(oy, c[1]); }
+    out.push({ cells: comp.map(c => [c[0] - ox, c[1] - oy]), off: [ox, oy], side: s });
+  }
+  return out;
+}
+function dims(cells) { let w = 0, h = 0; for (const c of cells) { w = Math.max(w, c[0] + 1); h = Math.max(h, c[1] + 1); } return [w, h]; }
+function fits(b, cells, ax, ay, color, slots) {
+  for (const c of cells) {
+    const x = c[0] + ax, y = c[1] + ay;
+    if (x < 0 || y < 0 || x >= N || y >= N) return false;
+    const k = y * N + x;
+    if (b[k] !== 0) return false;
+    if (slots.has(k) && slots.get(k) !== color) return false;
+  }
+  return true;
+}
+function anyFit(b, cells, color, slots) {
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (fits(b, cells, x, y, color, slots)) return true;
+  return false;
+}
+function fullLines(b) {
+  const idx = new Set(); let count = 0, nr = 0, nc = 0;
+  for (let i = 0; i < N; i++) {
+    let row = true, col = true;
+    for (let j = 0; j < N; j++) { row = row && filled(b[i * N + j]); col = col && filled(b[j * N + i]); }
+    if (row) { count++; nr++; for (let j = 0; j < N; j++) idx.add(i * N + j); }
+    if (col) { count++; nc++; for (let j = 0; j < N; j++) idx.add(j * N + i); }
+  }
+  return { count, cells: [...idx], rows: nr, cols: nc };
+}
+function resolve(b, bombs, doubles) {
+  const waves = [];
+  for (let guard = 0; guard < 16; guard++) {
+    const full = fullLines(b);
+    if (!full.count) break;
+    const cleared = new Set(full.cells), colors = new Map(), defused = [], cracked = [], jams = [], ice = [];
+    for (const k of full.cells) colors.set(k, b[k]);
+    for (const k of full.cells) {
+      if (doubles.has(k)) { doubles.delete(k); cracked.push(k); continue; }
+      b[k] = 0;
+      if (bombs.has(k)) { bombs.delete(k); defused.push(k); }
+    }
+    for (const k of cleared) for (const d of DIRS) {
+      const nx = k % N + d[0], ny = (k / N | 0) + d[1];
+      if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
+      const nk = ny * N + nx;
+      if (cleared.has(nk)) continue;
+      if (b[nk] === JAM) { b[nk] = 1 + nk % 7; jams.push(nk); }
+      else if (b[nk] === ICE) { b[nk] = 0; ice.push(nk); }
+    }
+    waves.push({ count: full.count, cells: full.cells, colors, jams, ice, defused, cracked, rows: full.rows, cols: full.cols });
+  }
+  return waves;
+}
+const rowActive = (b, y) => { for (let x = 0; x < N; x++) { const v = b[y * N + x]; if (v !== 0 && v !== ICE) return true; } return false; };
+const colActive = (b, x) => { for (let y = 0; y < N; y++) { const v = b[y * N + x]; if (v !== 0 && v !== ICE) return true; } return false; };
+function gooSpread(b) {
+  let byCol = true;
+  for (let y = 0; y < N; y++) if (!rowActive(b, y)) { byCol = false; break; }
+  for (let k = 0; k < N * N; k++) {
+    if (b[k] !== GOO) continue;
+    for (const d of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+      const nx = k % N + d[0], ny = (k / N | 0) + d[1];
+      if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
+      const nk = ny * N + nx;
+      if (b[nk] !== 0 || !(byCol ? colActive(b, nx) : rowActive(b, ny))) continue;
+      b[nk] = GOO;
+      return nk;
+    }
+  }
+  return -1;
+}
+function collapse(b, waves, maps) {
+  const gone = new Set();
+  for (const w of waves) {
+    const per = new Map();
+    for (const k of w.cells) per.set(k / N | 0, (per.get(k / N | 0) || 0) + 1);
+    for (const [y, n] of per) if (n === N) gone.add(y);
+  }
+  const map = new Array(N);
+  let ny = N - 1;
+  for (let y = N - 1; y >= 0; y--) { if (gone.has(y)) { map[y] = -1; continue; } map[y] = ny--; }
+  if (!gone.size) return map;
+  const nb = new Array(N * N).fill(0);
+  for (let y = 0; y < N; y++) if (map[y] >= 0) for (let x = 0; x < N; x++) nb[map[y] * N + x] = b[y * N + x];
+  for (let k = 0; k < N * N; k++) b[k] = nb[k];
+  for (const m of maps) {
+    const moved = new Map();
+    for (const [k, v] of m) { const r = map[k / N | 0]; if (r >= 0) moved.set(r * N + k % N, v); }
+    m.clear();
+    for (const [k, v] of moved) m.set(k, v);
+  }
+  return map;
+}
+const boardBlocks = b => b.reduce((n, v) => n + (v !== 0 && v !== ICE ? 1 : 0), 0);
+const sameCells = (a, b) => { if (a.length !== b.length) return false; const s = new Set(a.map(c => ck(c[0], c[1]))); return b.every(c => s.has(ck(c[0], c[1]))); };
 
-	function setStatusNotice(text) {
-		while (statusNotice.lastChild) {
-			statusNotice.removeChild(statusNotice.lastChild);
-		}
-		const lines = text.split('\n');
-		lines.forEach((line) => {
-			statusNotice.appendChild(document.createTextNode(line));
-			statusNotice.appendChild(document.createElement('br'));
-		});
-	}
+// ------------------------------------------------------------------ one attempt (game.gd), no drawing
+function newGame(L) {
+  return {
+    L, cells: L.board.slice(), doubles: new Map(L.doubles.map(k => [k, true])),
+    slots: new Map(Object.entries(L.slots).map(([k, v]) => [+k, v])), bombs: new Map(Object.entries(L.bombs).map(([k, v]) => [+k, v])),
+    queue: L.objects.map(o => o), pieces: [], cuts: L.cuts, spent: 0, moves: 0, drops: 0, lines: 0, score: 0, combo: 0,
+    rowmap: [0, 1, 2, 3, 4, 5, 6, 7], done: new Set(), over: false, lock: false, secs: 0, total: boardBlocks(L.board),
+    ev: [], t0: performance.now(), at: new Date().toISOString().slice(0, 19), result: '', stars: 0,
+  };
+}
+function newPiece(G, cells, color, fl) {
+  const p = { cells, color, stripe: fl.stripe, hard: fl.hard, cracked: fl.cracked, cut_used: !!fl.cut_used, boss: fl.boss, x: 0, y: 0, hx: 0, hy: 0 };
+  G.pieces.push(p);
+  return p;
+}
+function spawn(G) {                                    // the next shape comes in (only when none are left on screen)
+  if (!G.queue.length) return null;
+  const o = G.queue.shift();
+  const cells = o.cells.map(c => [c[0], c[1]]);
+  const p = newPiece(G, cells, o.color, o);
+  const [w, h] = dims(cells);
+  p.hx = p.x = ACX - w * CS / 2;
+  p.hy = p.y = ACY - h * CS / 2;
+  return p;
+}
+function clampHome(p, x, y) {
+  const [w, h] = dims(p.cells);
+  return [Math.min(Math.max(x, 8), 712 - w * CS), Math.min(Math.max(y, 220), BY - 40 - h * CS)];
+}
+function ev(G, kind, data) { G.ev.push([kind, Math.round((performance.now() - G.t0) / 100) / 10, ...data]); }
+function applyCut(G, p, axis, k) {
+  // -> {r: 'stripe' | 'no_cuts' | 'none' | 'shatter' | 'cut', parts: [new pieces], base}
+  const parts = cutCells(p.cells, axis, k);
+  if (!parts.length) return { r: 'none' };
+  if (p.stripe !== -1 && axis !== p.stripe) { ev(G, 'miss', ['stripe']); return { r: 'stripe' }; }
+  const cost = p.hard ? 2 : 1;
+  if (G.cuts < cost) { ev(G, 'miss', ['no_cuts']); return { r: 'no_cuts' }; }
+  G.cuts -= cost; G.spent += cost; G.moves++;
+  ev(G, 'cut', [axis, Math.round(k * 10) / 10, p.cells.length, parts.length, cost]);
+  G.pieces.splice(G.pieces.indexOf(p), 1);
+  if (p.cracked && p.cut_used) {                       // cracked candy only survives one cut
+    ev(G, 'shatter', [p.cells.length]);
+    return { r: 'shatter', p, spawned: G.pieces.length ? null : spawn(G) };
+  }
+  const normal = axis === 1 ? [0, 1] : axis === 0 ? [1, 0] : axis === 2 ? [0.7, -0.7] : [0.7, 0.7];
+  const mids = [[0, 0], [0, 0]], nSide = [0, 0];
+  const mid = part => { let x = 0, y = 0; for (const c of part.cells) { x += c[0] + part.off[0] + 0.5; y += c[1] + part.off[1] + 0.5; } return [x / part.cells.length, y / part.cells.length]; };
+  for (const part of parts) { const m = mid(part); mids[part.side][0] += m[0]; mids[part.side][1] += m[1]; nSide[part.side]++; }
+  const out = [];
+  for (const part of parts) {
+    const q = newPiece(G, part.cells, p.color, Object.assign({}, p, { cut_used: true }));
+    q.x = p.x + part.off[0] * CS; q.y = p.y + part.off[1] * CS;
+    let px = normal[0] * (part.side === 1 ? 18 : -18), py = normal[1] * (part.side === 1 ? 18 : -18);
+    if (nSide[part.side] > 1) {
+      const m = mid(part), ax = m[0] - mids[part.side][0] / nSide[part.side], ay = m[1] - mids[part.side][1] / nSide[part.side];
+      const l = Math.hypot(ax, ay);
+      if (l > 0.01) { px += ax / l * 26; py += ay / l * 26; }
+    }
+    [q.hx, q.hy] = clampHome(q, q.x + px, q.y + py);
+    out.push(q);
+  }
+  return { r: 'cut', parts: out };
+}
+function applyPlace(G, p, ax, ay) {
+  for (const c of p.cells) G.cells[(c[1] + ay) * N + c[0] + ax] = p.color;
+  G.pieces.splice(G.pieces.indexOf(p), 1);
+  G.moves++;
+  const waves = resolve(G.cells, G.bombs, G.doubles);
+  let dropLines = 0;
+  if (!waves.length) G.combo = 0;
+  for (const w of waves) {
+    dropLines += w.count; G.combo++; G.lines += w.count;
+    G.score += PTS_LINE * w.count * w.count * Math.max(G.combo, 1) + PTS_JAM * w.jams.length + PTS_ICE * w.ice.length + PTS_DEFUSE * w.defused.length;
+  }
+  markDone(G, waves);
+  let rowmap = null, goo = -1;
+  if (G.L.gravity && waves.length) {
+    rowmap = collapse(G.cells, waves, [G.bombs, G.doubles, G.slots]);
+    for (let y = 0; y < N; y++) if (G.rowmap[y] >= 0) G.rowmap[y] = rowmap[G.rowmap[y]];
+  }
+  G.drops++;
+  if (G.L.goo_every > 0 && G.drops % G.L.goo_every === 0) { goo = gooSpread(G.cells); if (goo >= 0) ev(G, 'goo', [goo % N, goo / N | 0]); }
+  ev(G, 'drop', [ax, ay, p.cells.length, dropLines, G.score]);
+  let boom = false;
+  for (const [k, v] of G.bombs) { G.bombs.set(k, v - 1); if (v - 1 <= 0) boom = true; }
+  const cleared = !boom && boardBlocks(G.cells) === 0;
+  const spawned = !boom && !cleared && !G.pieces.length ? spawn(G) : null;
+  return { waves, boom, cleared, rowmap, goo, spawned };
+}
+function markDone(G, waves) {
+  for (const w of waves) {
+    const pr = new Map(), pc = new Map();
+    for (const k of w.cells) { pr.set(k / N | 0, (pr.get(k / N | 0) || 0) + 1); pc.set(k % N, (pc.get(k % N) || 0) + 1); }
+    for (const [y, n] of pr) if (n === N) for (let y0 = 0; y0 < N; y0++) if (G.rowmap[y0] === y && G.L.rows.includes(y0)) G.done.add('r' + y0);
+    for (const [x, n] of pc) if (n === N && G.L.cols.includes(x)) G.done.add('c' + x);
+  }
+}
+function checkEnd(G) {                                 // null = keep playing, else 'fail' (out of shapes) / 'stuck'
+  if (!G.pieces.length && !G.queue.length) return 'fail';
+  if (!G.pieces.length) return null;
+  let can = false, cuttable = false;
+  for (const p of G.pieces) {
+    can = can || anyFit(G.cells, p.cells, p.color, G.slots);
+    cuttable = cuttable || (p.cells.length > 1 && G.cuts >= (p.hard ? 2 : 1));
+  }
+  if (can || (cuttable && G.cells.includes(0))) return null;
+  return 'stuck';
+}
+function starsFor(G, cleared) {
+  if (!cleared) return 0;
+  const par = G.L.par;
+  return G.spent <= par ? 3 : (G.spent <= par + 1 ? 2 : 1);
+}
+const targetRows = G => G.L.rows.filter(y => G.rowmap[y] >= 0 && !G.done.has('r' + y)).map(y => G.rowmap[y]);
+const targetCols = G => G.L.cols.filter(x => !G.done.has('c' + x));
 
-	function displayFailureNotice(err) {
-		console.error(err);
-		if (err instanceof Error) {
-			setStatusNotice(err.message);
-		} else if (typeof err === 'string') {
-			setStatusNotice(err);
-		} else {
-			setStatusNotice('An unknown error occurred.');
-		}
-		setStatusMode('notice');
-		initializing = false;
-	}
+// ------------------------------------------------------------------ dates + text (daily_lb.gd)
+const pad = n => String(n).padStart(2, '0');
+function today() { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
+function prettyDate(s) {
+  const d = new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10), 12);
+  return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()] + ', ' +
+    ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()] + ' ' + d.getDate();
+}
+const clockText = s => { s = Math.max(0, Math.floor(s)); return (s / 60 | 0) + ':' + pad(s % 60); };
+const fmt = secs => { const t = Math.round(Math.max(0, secs) * 10); return (t / 600 | 0) + ':' + pad((t % 600) / 10 | 0) + '.' + (t % 10); };
 
-	const missing = Engine.getMissingFeatures({
-		threads: GODOT_THREADS_ENABLED,
-	});
+// ------------------------------------------------------------------ tracking (track.gd): same rows the app sends
+let store = null;
+try { store = window.localStorage; } catch (e) {}
+const sget = k => { try { return store ? store.getItem(k) : null; } catch (e) { return null; } };
+const sset = (k, v) => { try { if (store) store.setItem(k, v); } catch (e) {} };
+const hex = n => { let s = ''; const a = new Uint8Array(n); (crypto.getRandomValues ? crypto.getRandomValues(a) : a.forEach((_, i) => a[i] = Math.random() * 256)); for (const b of a) s += pad(b.toString(16)); return s; };
+let pid = sget('sf_pid');
+if (!pid || !/^[0-9a-f]{16}$/.test(pid)) { pid = hex(8); sset('sf_pid', pid); }
+const sid = hex(4);
+const launch = performance.now();
+let screen_ = 'web';
+const out = { rows: [], dl: [], taps: [] };
+const since = () => Math.round((performance.now() - launch) / 100) / 10;
+const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function row(kind, data) { out.rows.push({ pid, sid, build: BUILD, kind, data }); }
+function dl(action, data = []) { out.dl.push([since(), action, screen_, ...data]); if (out.dl.length >= 25) flush(); }
+function tap(label, e) {
+  const x = e && e.clientX !== undefined ? e.clientX * 720 / innerWidth : 0, y = e && e.clientY !== undefined ? e.clientY * 720 / innerWidth : 0;
+  out.taps.push([since(), screen_, label, x | 0, y | 0]);
+  if (out.taps.length >= 25) flush();
+}
+function flush(leaving) {
+  if (out.dl.length) { row('daily_lb', out.dl); out.dl = []; }
+  if (out.taps.length) { row('taps', out.taps); out.taps = []; }
+  let rows = out.rows.splice(0);
+  if (!rows.length || NOTRACK) return;
+  let parked = [];
+  try { parked = JSON.parse(sget('sf_outbox') || '[]'); } catch (e) {}
+  if (parked.length) { rows = parked.concat(rows).slice(-100); sset('sf_outbox', '[]'); }
+  const body = JSON.stringify(rows.length === 1 ? rows[0] : rows);
+  const url = API + '/v1/events';
+  // text/plain: a "simple" request (no preflight); the Worker reads the JSON body either way
+  if (leaving && navigator.sendBeacon && navigator.sendBeacon(url, new Blob([body], { type: 'text/plain' }))) return;
+  fetch(url, { method: 'POST', body, keepalive: body.length < 60000, headers: { 'Content-Type': 'text/plain' } })
+    .then(r => { if (!r.ok && r.status !== 400) park(rows); }).catch(() => park(rows));
+}
+function park(rows) {
+  let parked = [];
+  try { parked = JSON.parse(sget('sf_outbox') || '[]'); } catch (e) {}
+  sset('sf_outbox', JSON.stringify(parked.concat(rows).slice(-200)));
+}
+function endAttempt(G, result) {
+  if (!G || G.result) return;
+  G.result = result;
+  const left = G.queue.length, blocks = boardBlocks(G.cells);
+  row('attempt', { pid, sid, at: G.at, mode: 'daily', level: 1, date: G.L.date, levels_ver: 10, cuts: G.L.cuts,
+    thresholds: [0, G.L.par + 1, G.L.par], model_p: -1, resumed: false, ev: G.ev, platform: 'web', result, score: G.score,
+    stars: G.stars, secs: Math.round((performance.now() - G.t0) / 100) / 10, lines: G.lines, cuts_left: G.cuts, shapes_left: left,
+    blocks_left: blocks, platinum: false, spent: G.spent, par: G.L.par, hammered: false });
+}
 
-	if (missing.length !== 0) {
-		if (GODOT_CONFIG['serviceWorker'] && GODOT_CONFIG['ensureCrossOriginIsolationHeaders'] && 'serviceWorker' in navigator) {
-			let serviceWorkerRegistrationPromise;
-			try {
-				serviceWorkerRegistrationPromise = navigator.serviceWorker.getRegistration();
-			} catch (err) {
-				serviceWorkerRegistrationPromise = Promise.reject(new Error('Service worker registration failed.'));
-			}
-			// There's a chance that installing the service worker would fix the issue
-			Promise.race([
-				serviceWorkerRegistrationPromise.then((registration) => {
-					if (registration != null) {
-						return Promise.reject(new Error('Service worker already exists.'));
-					}
-					return registration;
-				}).then(() => engine.installServiceWorker()),
-				// For some reason, `getRegistration()` can stall
-				new Promise((resolve) => {
-					setTimeout(() => resolve(), 2000);
-				}),
-			]).then(() => {
-				// Reload if there was no error.
-				window.location.reload();
-			}).catch((err) => {
-				console.error('Error while registering service worker:', err);
-			});
-		} else {
-			// Display the message as usual
-			const missingMsg = 'Error\nThe following features required to run Godot projects on the Web are missing:\n';
-			displayFailureNotice(missingMsg + missing.join('\n'));
-		}
-	} else {
-		setStatusMode('progress');
-		engine.startGame({
-			'onProgress': function (current, total) {
-				if (current > 0 && total > 0) {
-					statusProgress.value = current;
-					statusProgress.max = total;
-				} else {
-					statusProgress.removeAttribute('value');
-					statusProgress.removeAttribute('max');
-				}
-			},
-		}).then(() => {
-			setStatusMode('hidden');
-		}, displayFailureNotice);
-	}
-}());
-		</script>
-	</body>
-</html>
+// ------------------------------------------------------------------ layout
+const bgc = $('bg'), cv = $('cv'), bx = bgc.getContext('2d'), cx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1, S = 1, OX = 0, OY = 0;   // game unit -> CSS px: x * S + OX
+function safe() {
+  const d = document.createElement('div');
+  d.style.cssText = 'position:fixed;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);visibility:hidden';
+  document.body.appendChild(d);
+  const st = getComputedStyle(d), r = [parseFloat(st.paddingTop) || 0, parseFloat(st.paddingBottom) || 0];
+  d.remove();
+  return r;
+}
+function layout() {
+  W = innerWidth; H = innerHeight; DPR = Math.min(window.devicePixelRatio || 1, 2);
+  const [st, sb] = safe();
+  const avail = H - st - sb - 8;
+  S = Math.min(W / 720, avail / FH);
+  OX = (W - 720 * S) / 2;
+  OY = st + 4 + Math.max(0, avail - FH * S) * 0.35;
+  for (const c of [bgc, cv]) { c.width = Math.round(W * DPR); c.height = Math.round(H * DPR); }
+  // the top bar (DOM): back, clock, restart
+  const hud = $('hud');
+  Object.assign(hud.style, { left: OX + 'px', top: OY + 'px', width: 720 * S + 'px', height: FH * S + 'px' });
+  const ib = 84 * S;
+  for (const [id, x] of [['back', 18], ['restart', 720 - 18 - 84]]) Object.assign($(id).style, { left: x * S + 'px', top: 18 * S + 'px', width: ib + 'px', height: ib + 'px', fontSize: 50 * S + 'px', borderRadius: 22 * S + 'px' });
+  Object.assign($('clock').style, { top: 20 * S + 'px', fontSize: 70 * S + 'px', lineHeight: 84 * S + 'px' });
+  Object.assign($('goals').style, { top: 236 * S + 'px', fontSize: Math.max(13, 30 * S) + 'px' });
+  makeSprites();
+  drawBg();
+  invalidate();
+}
 
+// ------------------------------------------------------------------ the background: drawn once (bg.gd / blockscape.gd, calm)
+// the player's real time of day: night / dawn / day / golden / dusk palettes, blended with the Daily's stage sky
+const SKY_KEYS = [[0, 'night'], [5.2, 'night'], [6.15, 'dawn'], [7.4, 'day'], [16.9, 'day'], [18.3, 'golden'], [19.35, 'dusk'], [20.3, 'night'], [24, 'night']];
+const SKY_PAL = {
+  night: ['#03041a', '#0c0e34', 1.0, 0.2], dawn: ['#1d2257', '#6a4a8c', 0.25, 0.25], day: ['#4257c4', '#8a8cf0', 0, 0.5],
+  golden: ['#2a1f5c', '#a24a7c', 0, 0.25], dusk: ['#110c33', '#3e1d5e', 0.45, 0.25],
+};
+const STAGE_SKY = ['#1a0d0d', '#4a1414'];            // the app's Daily stands in Bomb Bay (app.gd: bg.world = 9)
+function sky() {
+  const d = new Date(), hrs = d.getHours() + d.getMinutes() / 60;
+  let a = SKY_KEYS[0], b = SKY_KEYS[1];
+  for (let i = 0; i < SKY_KEYS.length - 1; i++) if (hrs >= SKY_KEYS[i][0] && hrs <= SKY_KEYS[i + 1][0]) { a = SKY_KEYS[i]; b = SKY_KEYS[i + 1]; break; }
+  let k = Math.min(1, Math.max(0, (hrs - a[0]) / Math.max(0.001, b[0] - a[0]))); k = k * k * (3 - 2 * k);
+  const pal = n => { const p = SKY_PAL[n]; return { top: dark(mix(mix(rgb(p[0]), rgb(STAGE_SKY[0]), p[3]), rgb(STAGE_SKY[0]), 0.4), 0.1),
+    mid: dark(mix(mix(rgb(p[1]), rgb(STAGE_SKY[1]), p[3]), rgb(STAGE_SKY[1]), 0.45), 0.1), stars: p[2] }; };
+  const pa = pal(a[1]), pb = pal(b[1]);
+  const moonPhase = (((Date.now() / 1000 - 947182440) / 86400) % 29.530588853) / 29.530588853;
+  return { top: mix(pa.top, pb.top, k), mid: mix(pa.mid, pb.mid, k), stars: (pa.stars + (pb.stars - pa.stars) * k) * 0.6, hrs, moonPhase };
+}
+function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function drawBg() {
+  const sk = sky(), u = S, w = W / u, h = H / u;
+  bx.setTransform(DPR * u, 0, 0, DPR * u, 0, 0);
+  const g = bx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, css(sk.top)); g.addColorStop(0.45, css(sk.mid)); g.addColorStop(1, css(sk.mid));
+  bx.fillStyle = g; bx.fillRect(0, 0, w, h);
+  const R = rng(4242);
+  if (sk.stars > 0.01) {                               // the star field (fixed seed)
+    for (let gy = 0; gy < h * 0.8 / 14; gy++) for (let gx = 0; gx <= w / 14; gx++) {
+      const y = (gy + 0.5) * 14;
+      if (R() > 0.15 * (1 - y / (h * 0.8) * 0.75)) continue;
+      const br = Math.pow(R(), 2.2), sz = br > 0.8 ? 3.2 : br > 0.45 ? 2.2 : 1.2;
+      bx.fillStyle = `rgba(255,250,240,${(0.22 + 0.78 * br) * sk.stars})`;
+      bx.fillRect((gx + 0.5) * 14 + (R() - 0.5) * 7 - sz / 2, y + (R() - 0.5) * 7 - sz / 2, sz, sz);
+    }
+  }
+  // moon (night) / sun (day), small in the header's free sky like the app behind a level
+  const ms = (((sk.hrs - 19) % 24) + 24) % 24 / 11.6, ss = (sk.hrs - 5.7) / 14;
+  const me = Math.sin(Math.min(1, Math.max(0, ms)) * Math.PI), se = Math.sin(Math.min(1, Math.max(0, ss)) * Math.PI);
+  const top = OY / u;
+  const glow = (x, y, r, col, a) => { const rg = bx.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, `rgba(${col},${a})`); rg.addColorStop(1, `rgba(${col},0)`); bx.fillStyle = rg; bx.fillRect(x - r, y - r, 2 * r, 2 * r); };
+  if (ms > -0.1 && ms < 1.1 && me > 0) {
+    const a = 0.85 * Math.min(1, me * 4), x = (OX / u) + 720 * (0.2 + 0.08 * Math.min(1, Math.max(0, ms))), y = top + 62, r = 28;
+    glow(x, y, r * 3.4, '102,128,230', 0.18 * a);
+    bx.globalAlpha = a; moon(x, y, r, sk.moonPhase); bx.globalAlpha = 1;
+  } else if (ss > -0.1 && ss < 1.1 && se > 0) {
+    const a = 0.75 * Math.min(1, se * 4), x = (OX / u) + 720 * (0.72 + 0.08 * Math.min(1, Math.max(0, ss))), y = top + 62, r = 30;
+    glow(x, y, r * 4, '255,158,82', 0.25 * a);
+    const sg = bx.createLinearGradient(0, y - r, 0, y + r); sg.addColorStop(0, `rgba(255,246,200,${a})`); sg.addColorStop(1, `rgba(255,216,107,${a})`);
+    bx.fillStyle = sg; bx.beginPath(); bx.arc(x, y, r, 0, 7); bx.fill();
+  }
+  // faint blocks drifting high in the sky (never down where the shapes are)
+  for (let i = 0; i < 6; i++) {
+    const s = 26 + R() * 22, x = R() * w, y = Math.max(4, top - 40 + R() * 120);
+    bx.fillStyle = css(rgb(COLORS[1 + (i * 3) % 7]), 0.07 + R() * 0.06);
+    rr(bx, x, y, s, s, s * 0.18); bx.fill();
+  }
+  city(sk, w, h);
+}
+function moon(x, y, r, ph) {
+  bx.save(); bx.translate(x, y); bx.rotate(-0.35);
+  bx.fillStyle = 'rgb(245,242,230)'; bx.beginPath(); bx.arc(0, 0, r, 0, 7); bx.fill();
+  bx.fillStyle = 'rgba(199,199,204,.55)';
+  for (const m of [[-0.3, -0.22, 0.34], [0.18, 0.12, 0.28], [-0.08, 0.44, 0.2], [0.4, -0.32, 0.15], [-0.45, 0.2, 0.16]]) { bx.beginPath(); bx.arc(m[0] * r, m[1] * r, m[2] * r, 0, 7); bx.fill(); }
+  if (Math.abs(ph - 0.5) > 0.012) {                    // today's phase: the shadow's edge is half an ellipse
+    const wax = ph < 0.5, k = Math.cos(2 * Math.PI * ph), limb = wax ? -1 : 1;
+    bx.fillStyle = 'rgba(13,15,41,.84)'; bx.beginPath();
+    for (let i = 0; i <= 36; i++) { const a = Math.PI * i / 36; bx.lineTo(limb * Math.sin(a) * r, -Math.cos(a) * r); }
+    for (let i = 35; i > 0; i--) { const a = Math.PI * i / 36; bx.lineTo((wax ? k : -k) * Math.sin(a) * r, -Math.cos(a) * r); }
+    bx.fill();
+  }
+  bx.restore();
+}
+function city(sk, w, h) {
+  // block walls at the screen edges framing open sky over the shapes, three layers, faded toward the sky
+  const body = ['#5a2a2a', '#7a3030', '#4a2424'].map(rgb), acc = COLORS.slice(1).map(rgb), lit = rgb('#ff922b');
+  const fogs = [0.64, 0.54, 0.5], muls = [0.92, 0.88, 0.85], night = sk.stars > 0.2;
+  for (let l = 0; l < 3; l++) {
+    const R = rng(9001 + 9 * 7919 + l * 131 + 5), cs = [9, 15, 24][l], dp = [3, 5, 8][l], lo = [0.85, 0.3, 0.25][l], edge = [1, 1.2, 2][l];
+    const Rh = h * 0.36;
+    const fog = c => mix(c.map(v => v * muls[l]), sk.mid, fogs[l]);
+    let x = -cs;
+    while (x < w + cs) {
+      const n = 2 + (R() * 4 | 0), d = Math.abs(x + n * cs / 2 - w / 2) / (w / 2);
+      const t = Math.min(1, Math.max(0, (d - 0.25) / 0.7)), env = lo + (edge - lo) * t * t * (3 - 2 * t);
+      const rows = Math.max(1, Rh * (0.55 + R() * 0.45) * env / cs | 0), base = body[R() * 3 | 0];
+      for (let r = 0; r < rows; r++) for (let c = 0; c < n; c++) {
+        let col = R() < 0.12 ? mix(acc[R() * 7 | 0], base, 0.3) : light(base, (R() - 0.5) * 0.14);
+        const win = l > 0 && r % 2 === 1 && c % 2 === 1 && r < rows - 1;
+        cube(x + c * cs, h - (r + 1) * cs, cs, dp, fog(col), win ? (night && R() < 0.3 ? fog(mix(lit, [1, 1, 1], 0.15)) : fog(dark(col, 0.55))) : null);
+      }
+      x += n * cs + (R() < 0.3 ? cs : 0);
+    }
+  }
+}
+function cube(x, y, s, dp, col, win) {
+  const ox = dp, oy = -dp * 0.75;
+  bx.fillStyle = css(light(col, 0.3)); bx.beginPath(); bx.moveTo(x, y); bx.lineTo(x + s, y); bx.lineTo(x + s + ox, y + oy); bx.lineTo(x + ox, y + oy); bx.fill();
+  bx.fillStyle = css(dark(col, 0.4)); bx.beginPath(); bx.moveTo(x + s, y); bx.lineTo(x + s, y + s); bx.lineTo(x + s + ox, y + s + oy); bx.lineTo(x + s + ox, y + oy); bx.fill();
+  bx.fillStyle = css(dark(col, s >= 12 ? 0.34 : 0.16)); bx.fillRect(x, y, s, s);
+  const lip = Math.max(1, Math.round(s * 0.14));
+  bx.fillStyle = css(col); bx.fillRect(x + 1, y + 1, s - 2, s - 1 - lip);
+  bx.fillStyle = css(light(col, 0.22)); bx.fillRect(x + 1, y + 1, s - 2, Math.max(1, Math.round((s - 1 - lip) * 0.18)));
+  if (win) { bx.fillStyle = css(win); bx.fillRect(x + s * 0.24, y + s * 0.24, s * 0.5, s * 0.5); }
+}
+
+// ------------------------------------------------------------------ sprites: each block look drawn once at screen resolution
+function rr(c, x, y, w, h, r) {
+  c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+}
+const SP = {};
+function sprite(size, fn) {                            // a canvas of `size` game units at the screen's pixel density
+  const px = Math.max(1, Math.ceil(size * S * DPR)), c = document.createElement('canvas');
+  c.width = c.height = px;
+  const g = c.getContext('2d');
+  g.scale(px / size, px / size);
+  fn(g, size);
+  return c;
+}
+function makeSprites() {
+  const s = CS - 6;
+  for (let i = 1; i <= 7; i++) {
+    const col = rgb(COLORS[i]);
+    SP[i] = sprite(s, (g, w) => {                      // SF.block "candy": darker base, face, glossy highlight
+      g.fillStyle = css(dark(col, 0.3)); rr(g, 0, 0, w, w, w * 0.18); g.fill();
+      g.fillStyle = css(col); rr(g, 0, 0, w, w * 0.9, w * 0.18); g.fill();
+      g.fillStyle = css(light(col, 0.45), 0.8); rr(g, w * 0.14, w * 0.1, w * 0.72, w * 0.13, w * 0.065); g.fill();
+    });
+  }
+  SP.hole = sprite(s, (g, w) => { g.fillStyle = '#36314f'; rr(g, 0, 0, w, w, 12); g.fill(); });
+  SP.jam = sprite(s, (g, w) => {
+    g.fillStyle = '#14111f'; rr(g, 0, 0, w, w, 12); g.fill();
+    for (let i = 0; i < 5; i++) { g.strokeStyle = i % 2 ? 'rgba(63,216,255,.8)' : 'rgba(255,79,216,.8)'; g.lineWidth = 4; g.beginPath(); const y = 8 + i * (w - 16) / 4; g.moveTo(6, y); g.lineTo(6 + w * (0.4 + 0.5 * Math.abs(Math.sin(i * 1.7))), y); g.stroke(); }
+    g.strokeStyle = 'rgba(255,79,216,.6)'; g.lineWidth = 2; rr(g, 1, 1, w - 2, w - 2, 12); g.stroke();
+  });
+  SP.ice = sprite(s, (g, w) => {
+    g.fillStyle = 'rgba(165,216,255,.55)'; rr(g, 0, 0, w, w, 12); g.fill();
+    g.strokeStyle = 'rgba(231,245,255,.9)'; g.lineWidth = 3; rr(g, 1.5, 1.5, w - 3, w - 3, 12); g.stroke();
+    g.strokeStyle = 'rgba(255,255,255,.8)';
+    for (const a of [0, Math.PI / 3, 2 * Math.PI / 3]) { g.beginPath(); g.moveTo(w / 2 - Math.cos(a) * 20, w / 2 - Math.sin(a) * 20); g.lineTo(w / 2 + Math.cos(a) * 20, w / 2 + Math.sin(a) * 20); g.stroke(); }
+  });
+  SP.goo = sprite(s, (g, w) => {
+    g.fillStyle = '#40c057'; g.beginPath(); g.arc(w / 2, w / 2, w * 0.48, 0, 7); g.fill();
+    g.fillStyle = '#8ce99a'; g.beginPath(); g.arc(w / 2 - 8, w / 2 - 8, 9, 0, 7); g.fill();
+    g.fillStyle = 'rgba(211,249,216,.8)'; g.beginPath(); g.arc(w / 2 + 10, w / 2 + 6, 4, 0, 7); g.fill();
+  });
+  SP.dbl = sprite(s + 2, (g, w) => {
+    g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 6; rr(g, 3, 3, w - 6, w - 6, 13); g.stroke();
+    g.fillStyle = 'rgba(255,255,255,.9)'; g.beginPath(); g.arc(15, 15, 5, 0, 7); g.fill();
+  });
+  SP.sword = sprite(60, (g) => {                       // one cut left (the HUD's blades)
+    g.translate(30, 30); g.rotate(0.45); g.lineCap = 'round';
+    g.strokeStyle = 'rgba(63,216,255,.35)'; g.lineWidth = 10; g.beginPath(); g.moveTo(0, -26); g.lineTo(0, 12); g.stroke();
+    g.strokeStyle = '#3fd8ff'; g.lineWidth = 6; g.stroke();
+    g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -24); g.lineTo(0, 10); g.stroke();
+    g.strokeStyle = '#ffd43b'; g.lineWidth = 4; g.beginPath(); g.moveTo(-7, 13); g.lineTo(7, 13); g.stroke();
+    g.strokeStyle = '#f783ac'; g.lineWidth = 4; g.beginPath(); g.moveTo(0, 15); g.lineTo(0, 24); g.stroke();
+  });
+}
+
+// ------------------------------------------------------------------ drawing (only when something changed or an effect plays)
+let G = null, L = null, raf = 0, drag = null, pending = null, swipe = null, finger = null, grab = [0, 0], press = [0, 0], ghost = null;
+const tweens = [], parts = [], slashes = [], flashes = [];
+let shakeT = 0, now = 0;
+function invalidate() { if (!raf) raf = requestAnimationFrame(frame); }
+function frame(t) {
+  raf = 0; now = t / 1000;
+  let busy = false;
+  for (let i = tweens.length - 1; i >= 0; i--) {
+    const tw = tweens[i], k = Math.min(1, (now - tw.t0) / tw.dur);
+    if (k < 0) { busy = true; continue; }
+    const e = tw.back ? 1 + 2.70158 * Math.pow(k - 1, 3) + 1.70158 * Math.pow(k - 1, 2) : 1 - (1 - k) * (1 - k);
+    tw.p.x = tw.fx + (tw.tx - tw.fx) * e; tw.p.y = tw.fy + (tw.ty - tw.fy) * e;
+    if (k >= 1) tweens.splice(i, 1); else busy = true;
+  }
+  draw();
+  if (busy || parts.length || slashes.length || flashes.length || now < shakeT) invalidate();
+}
+function tween(p, tx, ty, dur, back, delay = 0) {
+  for (let i = tweens.length - 1; i >= 0; i--) if (tweens[i].p === p) tweens.splice(i, 1);
+  tweens.push({ p, fx: p.x, fy: p.y, tx, ty, t0: performance.now() / 1000 + delay, dur, back });
+  invalidate();
+}
+function draw() {
+  cx.setTransform(1, 0, 0, 1, 0, 0);
+  cx.clearRect(0, 0, cv.width, cv.height);
+  if (!G) return;
+  let sx = 0, sy = 0;
+  if (now < shakeT) { sx = (Math.random() - 0.5) * 12; sy = (Math.random() - 0.5) * 12; }
+  cx.setTransform(DPR * S, 0, 0, DPR * S, DPR * (OX + sx * S), DPR * (OY + sy * S));
+  hudDraw();
+  boardDraw();
+  const order = G.pieces.filter(p => p !== drag);
+  if (drag) order.push(drag);
+  for (const p of order) {                             // drop shadows first, then the blocks
+    cx.fillStyle = 'rgba(0,0,0,.18)';
+    for (const c of p.cells) cx.fillRect(p.x + c[0] * CS + 10, p.y + c[1] * CS + 14, CS - 8, CS - 8);
+  }
+  for (const p of order) pieceDraw(p);
+  fxDraw();
+}
+function hudDraw() {
+  // blocks left (bar + count) on the left, the cuts left as blades on the right, the next shapes in a bubble
+  const left = boardBlocks(G.cells), tot = Math.max(1, G.total);
+  cx.fillStyle = 'rgba(255,255,255,.14)'; rr(cx, 24, 124, 420, 26, 13); cx.fill();
+  const f = Math.max(0, Math.min(1, 1 - left / tot));
+  if (f > 0) { cx.fillStyle = '#69db7c'; rr(cx, 24, 124, Math.max(26, 420 * f), 26, 13); cx.fill(); }
+  cx.fillStyle = '#fff'; cx.font = FONT;
+  cx.textBaseline = 'top'; cx.fillText(left + (left === 1 ? ' block left' : ' blocks left'), 26, 160);
+  const n = G.cuts, per = 7;
+  if (n > 14) {
+    cx.drawImage(SP.sword, 600, 120, 60, 60); cx.textAlign = 'right'; cx.fillText('×' + n, 600, 136); cx.textAlign = 'left';
+  } else for (let i = 0; i < n; i++) {
+    const r = i / per | 0, c = i % per;
+    cx.drawImage(SP.sword, 700 - 60 - (Math.min(n - r * per, per) - 1 - c) * 34 - (r ? 17 : 0), 112 + r * 52, 60, 60);
+  }
+  if (G.queue.length) {                                // the next shape (queue_view.gd, small)
+    const o = G.queue[0], [w, h] = dims(o.cells), k = Math.min(14, 70 / Math.max(w, h));
+    cx.fillStyle = 'rgba(30,27,46,.85)'; cx.beginPath(); cx.arc(650, 300, 50, 0, 7); cx.fill();
+    cx.strokeStyle = '#f783ac'; cx.lineWidth = 4; cx.stroke();
+    for (const c of o.cells) cx.drawImage(SP[o.color], 650 - w * k / 2 + c[0] * k + 1, 300 - h * k / 2 + c[1] * k + 1, k - 2, k - 2);
+    cx.textAlign = 'center'; cx.fillStyle = '#fff'; cx.fillText(String(G.queue.length), 650, 358); cx.textAlign = 'left';
+  }
+}
+function boardDraw() {
+  cx.save(); cx.translate(BX, BY);
+  cx.fillStyle = '#2b2740'; rr(cx, -12, -12, N * CS + 24, N * CS + 24, 22); cx.fill();
+  for (let k = 0; k < N * N; k++) {
+    const x = (k % N) * CS + 3, y = (k / N | 0) * CS + 3, v = G.cells[k], w = CS - 6;
+    if (v === 0) {
+      cx.drawImage(SP.hole, x, y, w, w);
+      if (G.slots.has(k)) { cx.strokeStyle = COLORS[G.slots.get(k)]; cx.lineWidth = 4; rr(cx, x + 2, y + 2, w - 4, w - 4, 12); cx.stroke(); }
+    } else if (v === JAM) cx.drawImage(SP.jam, x, y, w, w);
+    else if (v === ICE) cx.drawImage(SP.ice, x, y, w, w);
+    else if (v === GOO) { cx.drawImage(SP.hole, x, y, w, w); cx.drawImage(SP.goo, x, y, w, w); }
+    else cx.drawImage(SP[v], x, y, w, w);
+    if (G.doubles.has(k) && filled(v)) cx.drawImage(SP.dbl, x - 1, y - 1, w + 2, w + 2);
+    if (G.bombs.has(k)) {
+      cx.fillStyle = '#1e1b2e'; cx.beginPath(); cx.arc(x + w / 2, y + w / 2 + 4, 24, 0, 7); cx.fill();
+      cx.fillStyle = G.bombs.get(k) <= 2 ? '#ff6b6b' : '#fff'; cx.font = '900 26px sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+      cx.fillText(String(G.bombs.get(k)), x + w / 2, y + w / 2 + 5); cx.textAlign = 'left'; cx.textBaseline = 'top';
+    }
+  }
+  // gold markers on the target lines that still have blocks (board.gd _targets)
+  const e = N * CS;
+  cx.fillStyle = '#ffd43b';
+  for (const y of targetRows(G)) {
+    if (!rowActive(G.cells, y)) continue;
+    const cy = y * CS + CS / 2;
+    cx.fillRect(-10, y * CS + 7, 8, CS - 14); cx.fillRect(e + 2, y * CS + 7, 8, CS - 14);
+    tri(-38, cy - 13, -22, cy, -38, cy + 13); tri(e + 38, cy - 13, e + 22, cy, e + 38, cy + 13);
+  }
+  for (const x of targetCols(G)) {
+    if (!colActive(G.cells, x)) continue;
+    const ccx = x * CS + CS / 2;
+    cx.fillRect(x * CS + 7, -10, CS - 14, 8); cx.fillRect(x * CS + 7, e + 2, CS - 14, 8);
+    tri(ccx - 13, -38, ccx, -22, ccx + 13, -38);
+  }
+  if (ghost) {                                         // where the dragged shape would land
+    cx.globalAlpha = 0.35;
+    for (const c of ghost.cells) cx.drawImage(SP[ghost.color], (c[0] + ghost.x) * CS + 3, (c[1] + ghost.y) * CS + 3, CS - 6, CS - 6);
+    cx.globalAlpha = 1;
+  }
+  cx.restore();
+}
+function tri(a, b, c, d, e, f) { cx.beginPath(); cx.moveTo(a, b); cx.lineTo(c, d); cx.lineTo(e, f); cx.fill(); }
+function pieceDraw(p) {
+  const w = CS - 6;
+  for (const c of p.cells) {
+    const x = p.x + c[0] * CS + 3, y = p.y + c[1] * CS + 3;
+    if (p.hard) { cx.fillStyle = 'rgba(255,255,255,.95)'; rr(cx, x - 2, y - 2, w + 4, w + 4, 14); cx.fill(); cx.drawImage(SP[p.color], x + 4, y + 4, w - 8, w - 8); }
+    else cx.drawImage(SP[p.color], x, y, w, w);
+    if (p.boss) { cx.strokeStyle = 'rgba(255,255,255,.5)'; cx.lineWidth = 3; rr(cx, x, y, w, w, 14); cx.stroke(); }
+    if (p.stripe !== -1) {
+      cx.strokeStyle = 'rgba(255,255,255,.55)'; cx.lineWidth = 5; cx.lineCap = 'round';
+      for (let s = 0; s < 3; s++) {
+        const f = (s + 0.5) / 3; cx.beginPath();
+        if (p.stripe === 0) { cx.moveTo(x + w * f, y + 8); cx.lineTo(x + w * f, y + w - 12); } else { cx.moveTo(x + 8, y + w * f); cx.lineTo(x + w - 8, y + w * f); }
+        cx.stroke();
+      }
+    }
+    if (p.cracked) {
+      const mx = x + w / 2, my = y + w / 2;
+      cx.strokeStyle = p.cut_used ? 'rgba(30,27,46,.85)' : 'rgba(30,27,46,.45)'; cx.lineWidth = p.cut_used ? 6 : 4; cx.lineJoin = 'round';
+      cx.beginPath(); cx.moveTo(mx - 26, my - 20); cx.lineTo(mx - 6, my - 4); cx.lineTo(mx - 12, my + 8); cx.lineTo(mx + 10, my + 22);
+      if (p.cut_used) { cx.moveTo(mx - 6, my - 4); cx.lineTo(mx + 18, my - 18); }
+      cx.stroke();
+    }
+    if (p.hard) { cx.strokeStyle = '#fff'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(x + w * 0.75 - 7, y + w * 0.3); cx.lineTo(x + w * 0.75 + 7, y + w * 0.3); cx.moveTo(x + w * 0.75, y + w * 0.3 - 7); cx.lineTo(x + w * 0.75, y + w * 0.3 + 7); cx.stroke(); }
+  }
+}
+function fxDraw() {
+  if (swipe && finger) {                               // the blade while swiping: a dashed line back to the start
+    const dx = finger[0] - swipe[0], dy = finger[1] - swipe[1];
+    cx.strokeStyle = 'rgba(159,243,255,.7)'; cx.lineWidth = 5; cx.setLineDash([18, 18]);
+    cx.beginPath(); cx.moveTo(swipe[0], swipe[1]); cx.lineTo(finger[0], finger[1]); cx.stroke(); cx.setLineDash([]);
+    if (Math.hypot(dx, dy) > 1) { cx.fillStyle = 'rgba(159,243,255,.3)'; cx.beginPath(); cx.arc(finger[0], finger[1], 26, 0, 7); cx.fill(); }
+    cx.fillStyle = 'rgba(255,255,255,.95)'; cx.beginPath(); cx.arc(finger[0], finger[1], 14, 0, 7); cx.fill();
+  }
+  for (let i = slashes.length - 1; i >= 0; i--) {
+    const s = slashes[i], k = (now - s.t0) / 0.25;
+    if (k >= 1) { slashes.splice(i, 1); continue; }
+    cx.lineCap = 'round'; cx.strokeStyle = `rgba(255,255,255,${0.95 * (1 - k)})`; cx.lineWidth = 10 * (1 - k);
+    cx.beginPath(); cx.moveTo(s.a[0], s.a[1]); cx.lineTo(s.b[0], s.b[1]); cx.stroke();
+  }
+  for (let i = flashes.length - 1; i >= 0; i--) {
+    const f = flashes[i], k = (now - f.t0) / 0.3;
+    if (k >= 1) { flashes.splice(i, 1); continue; }
+    if (k < 0) continue;
+    const s = (CS - 6) * (1 - k * 0.5);
+    cx.fillStyle = `rgba(255,255,255,${0.8 * (1 - k)})`;
+    rr(cx, BX + f.x * CS + CS / 2 - s / 2, BY + f.y * CS + CS / 2 - s / 2, s, s, 12); cx.fill();
+  }
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i], t = now - p.t0;
+    if (t >= 0.7) { parts.splice(i, 1); continue; }
+    if (t < 0) continue;
+    cx.globalAlpha = 1 - t / 0.7; cx.fillStyle = p.c;
+    cx.fillRect(p.x + p.vx * t - p.s / 2, p.y + p.vy * t + 450 * t * t - p.s / 2, p.s, p.s);
+  }
+  cx.globalAlpha = 1;
+}
+function burst(x, y, col, delay) {                     // game.gd burst(): a few squares fly out and fall
+  for (let i = 0; i < 6; i++) {
+    const a = Math.random() * Math.PI * 2, v = 180 + Math.random() * 200;
+    parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, s: 8 + Math.random() * 6, c: col, t0: now + delay });
+  }
+}
+
+// ------------------------------------------------------------------ input: touch + mouse (game.gd _input / press / release)
+function toGame(cxp, cyp) { return [(cxp - OX) / S, (cyp - OY) / S]; }
+function hasPoint(p, x, y) { const c = [Math.floor((x - p.x) / CS), Math.floor((y - p.y) / CS)]; return p.cells.some(q => q[0] === c[0] && q[1] === c[1]); }
+const rect = p => { const [w, h] = dims(p.cells); return [p.x, p.y, w * CS, h * CS]; };
+function down(x, y) {
+  if (!G || G.over || G.lock) return;
+  for (let i = G.pieces.length - 1; i >= 0; i--) if (hasPoint(G.pieces[i], x, y)) { pending = G.pieces[i]; press = [x, y]; return; }
+  swipe = [x, y]; finger = [x, y]; invalidate();
+}
+function move(x, y) {
+  if (swipe) { finger = [x, y]; invalidate(); return; }
+  if (pending && Math.hypot(x - press[0], y - press[1]) > 16) {
+    drag = pending; pending = null; grab = [press[0] - drag.x, press[1] - drag.y];
+    for (let i = tweens.length - 1; i >= 0; i--) if (tweens[i].p === drag) tweens.splice(i, 1);
+  }
+  if (drag) {
+    drag.x = x - grab[0]; drag.y = y - grab[1] + LIFT;
+    const at = boardCell(drag);
+    ghost = fits(G.cells, drag.cells, at[0], at[1], drag.color, G.slots) ? { cells: drag.cells, x: at[0], y: at[1], color: drag.color } : null;
+    invalidate();
+  }
+}
+function up(x, y) {
+  if (pending) { pending = null; return; }
+  if (drag) {
+    const p = drag; drag = null; ghost = null;
+    const at = boardCell(p);
+    if (!G.over && fits(G.cells, p.cells, at[0], at[1], p.color, G.slots)) { p.x = BX + at[0] * CS; p.y = BY + at[1] * CS; place(p, at[0], at[1]); }
+    else { ev(G, 'bad_drop', [at[0], at[1], p.cells.length]); tween(p, p.hx, p.hy, 0.2, false); }
+    invalidate();
+    return;
+  }
+  if (swipe) { const a = swipe; swipe = null; finger = null; tryCut(a, [x, y]); invalidate(); }
+}
+const boardCell = p => [Math.round((p.x - BX) / CS), Math.round((p.y - BY) / CS)];
+let touchId = null, mouseDown = false;
+cv.addEventListener('touchstart', e => {
+  e.preventDefault();
+  if (touchId !== null) return;
+  const t = e.changedTouches[0]; touchId = t.identifier;
+  down(...toGame(t.clientX, t.clientY));
+}, { passive: false });
+cv.addEventListener('touchmove', e => {
+  e.preventDefault();
+  for (const t of e.changedTouches) if (t.identifier === touchId) move(...toGame(t.clientX, t.clientY));
+}, { passive: false });
+const tend = e => {
+  e.preventDefault();
+  for (const t of e.changedTouches) if (t.identifier === touchId) { touchId = null; up(...toGame(t.clientX, t.clientY)); }
+};
+cv.addEventListener('touchend', tend, { passive: false });
+cv.addEventListener('touchcancel', tend, { passive: false });
+cv.addEventListener('mousedown', e => { mouseDown = true; down(...toGame(e.clientX, e.clientY)); });
+addEventListener('mousemove', e => { if (mouseDown) move(...toGame(e.clientX, e.clientY)); });
+addEventListener('mouseup', e => { if (mouseDown) { mouseDown = false; up(...toGame(e.clientX, e.clientY)); } });
+
+// ------------------------------------------------------------------ the moves, with their effects (game.gd try_cut / place)
+function tryCut(a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
+  if (len < 60) { if (len > 15) ev(G, 'miss', ['short']); return; }
+  const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const ang = Math.atan2(Math.abs(dy), Math.abs(dx)) * 180 / Math.PI;
+  let axis = ang < 45 ? 1 : 0;
+  if (ang > 25 && ang < 65) axis = dx * dy > 0 ? 2 : 3;    // the Daily always has diagonal cuts
+  const order = G.pieces.slice().sort((p, q) => {
+    const rp = rect(p), rq = rect(q);
+    return Math.hypot(rp[0] + rp[2] / 2 - mid[0], rp[1] + rp[3] / 2 - mid[1]) - Math.hypot(rq[0] + rq[2] / 2 - mid[0], rq[1] + rq[3] / 2 - mid[1]);
+  });
+  for (const p of order) {
+    const [rx, ry, rw, rh] = rect(p), [w, h] = dims(p.cells);
+    let k = -1;
+    if (axis === 1 && Math.min(a[0], b[0]) < rx + CS * 0.4 && Math.max(a[0], b[0]) > rx + rw - CS * 0.4 && mid[1] > ry && mid[1] < ry + rh) {
+      k = Math.round((mid[1] - ry) / CS); if (k < 1 || k >= h) k = -1;
+    } else if (axis === 0 && Math.min(a[1], b[1]) < ry + CS * 0.4 && Math.max(a[1], b[1]) > ry + rh - CS * 0.4 && mid[0] > rx && mid[0] < rx + rw) {
+      k = Math.round((mid[0] - rx) / CS); if (k < 1 || k >= w) k = -1;
+    } else if (axis >= 2 && swipeHits(a, b, rx, ry, rw, rh)) {
+      const mx = (mid[0] - rx) / CS - 0.5, my = (mid[1] - ry) / CS - 0.5;
+      k = axis === 2 ? mx - my : mx + my;
+    }
+    if (k === -1) continue;
+    const r = applyCut(G, p, axis, k);
+    if (r.r === 'none') continue;
+    if (r.r === 'stripe') { wiggle(p); return; }
+    if (r.r === 'no_cuts') { shakeT = now + 0.25; invalidate(); return; }
+    const l = 60 / len;
+    slashes.push({ a: [a[0] - dx * l, a[1] - dy * l], b: [b[0] + dx * l, b[1] + dy * l], t0: now });
+    if (r.r === 'shatter') {
+      for (const c of p.cells) burst(p.x + (c[0] + 0.5) * CS, p.y + (c[1] + 0.5) * CS, COLORS[p.color], 0);
+      shakeT = now + 0.2;
+      if (r.spawned) dropIn(r.spawned);
+    } else for (const q of r.parts) tween(q, q.hx, q.hy, 0.22, true);
+    ended(checkEnd(G));
+    invalidate();
+    return;
+  }
+  ev(G, 'miss', ['no_piece']);
+}
+function swipeHits(a, b, rx, ry, rw, rh) {
+  const g = CS * 0.25;
+  for (let i = 0; i < 25; i++) { const x = a[0] + (b[0] - a[0]) * i / 24, y = a[1] + (b[1] - a[1]) * i / 24; if (x >= rx + g && x <= rx + rw - g && y >= ry + g && y <= ry + rh - g) return true; }
+  return false;
+}
+function wiggle(p) {
+  const hx = p.x;
+  [10, -10, 10, -10, 0].forEach((d, i) => setTimeout(() => { p.x = hx + d; invalidate(); }, i * 40));
+}
+function dropIn(p) { const ty = p.y; p.y -= 500; tween(p, p.x, ty, 0.4, true); }
+function place(p, ax, ay) {
+  const r = applyPlace(G, p, ax, ay);
+  let delay = 0;
+  for (const w of r.waves) {
+    for (const k of w.cells) {
+      const v = w.colors.get(k);
+      flashes.push({ x: k % N, y: k / N | 0, t0: now + delay });
+      burst(BX + (k % N + 0.5) * CS, BY + ((k / N | 0) + 0.5) * CS, v >= 1 && v <= 7 ? COLORS[v] : v === GOO ? '#69db7c' : '#ffffff', delay);
+    }
+    for (const k of w.jams) burst(BX + (k % N + 0.5) * CS, BY + ((k / N | 0) + 0.5) * CS, '#ff4fd8', delay);
+    delay += 0.22;
+  }
+  if (r.waves.length) shakeT = now + 0.15;
+  if (r.boom) { shakeT = now + 0.5; return finish(false, 'boom'); }
+  if (r.cleared) { G.lock = true; setTimeout(() => finish(true, 'win'), (delay + 0.4) * 1000); return; }
+  if (r.spawned) dropIn(r.spawned);                    // the next shape comes in
+  ended(checkEnd(G));
+}
+function ended(why) { if (why) finish(false, why); }
+
+// ------------------------------------------------------------------ screens + flow
+let clockTimer = 0, clockLast = null, shown = -1, loading = null, first = true, pinned = false;
+function show(id) { for (const s of ['start', 'res', 'err']) $(s).classList.toggle('on', s === id); $('hud').classList.toggle('on', id === null); }
+function clockTick() {
+  if (!G || G.over || document.hidden) { clockLast = null; return; }
+  const t = performance.now();
+  if (clockLast !== null) G.secs += Math.min(1, (t - clockLast) / 1000);
+  clockLast = t;
+  const s = Math.floor(G.secs);
+  if (s !== shown) { shown = s; $('clock').textContent = clockText(s); }
+}
+function loadLevel() {
+  const date = today();
+  loading = fetch(API + '/v1/daily_level?date=' + date).then(r => {
+    if (!r.ok) throw new Error('http ' + r.status);
+    return r.json();
+  }).then(j => {
+    const lv = j && j.level;
+    if (!lv || lv.date !== date || !Array.isArray(lv.board) || lv.board.length !== 64 || !Array.isArray(lv.objects)) throw new Error('bad level');
+    L = lv;
+    return L;
+  });
+  loading.catch(e => { dl('web_error', [String(e && e.message || e).slice(0, 60)]); });
+  return loading;
+}
+function play(kind) {
+  if (L && L.date !== today() && !pinned) loadLevel();             // past midnight: tomorrow's puzzle is today's
+  const btn = $('play');
+  btn.textContent = 'Loading…';
+  (loading || loadLevel()).then(() => {
+    btn.textContent = 'Play';
+    dl('web_start', [kind]);
+    flush();
+    startGame();
+  }, () => { btn.textContent = 'Play'; screen_ = 'error'; show('err'); });
+}
+function startGame() {
+  if (G && !G.result) endAttempt(G, 'restart');
+  G = newGame(L);
+  tweens.length = parts.length = slashes.length = flashes.length = 0;
+  drag = pending = swipe = ghost = null;
+  const p = spawn(G);
+  dropIn(p);
+  screen_ = 'daily';
+  show(null);
+  shown = -1; clockLast = null; clockTick();
+  clearInterval(clockTimer); clockTimer = setInterval(clockTick, 100);
+  const gl = $('goals');
+  gl.innerHTML = `<div><span>★</span>Clear the board</div><div><span>★★</span>${L.par + 1} cuts or fewer</div><div><span>★★★</span>Best: ${L.par} cuts</div>`;
+  gl.style.opacity = 1;
+  setTimeout(() => { gl.style.opacity = 0; }, 3000);
+  invalidate();
+}
+function finish(cleared, result) {
+  if (!G || G.over) return;
+  clockTick();
+  G.over = true; G.lock = true;
+  clearInterval(clockTimer);
+  G.stars = starsFor(G, cleared);
+  endAttempt(G, result);
+  const st = $('stars');
+  st.innerHTML = '';
+  for (let i = 0; i < 3; i++) { const b = document.createElement(i < G.stars ? 'b' : 'span'); b.textContent = '★'; st.appendChild(b); }
+  $('line').textContent = cleared ? 'Your time: ' + fmt(G.secs) : 'So close!';
+  dl('web_result', [cleared, Math.round(G.secs * 10) / 10]);
+  flush();
+  screen_ = 'result';
+  setTimeout(() => { if (G && G.over) show('res'); }, 600);
+}
+
+$('play').addEventListener('click', e => { tap('Play', e); play(first ? 'first' : 'again'); first = false; });
+$('again').addEventListener('click', e => { tap('Play again', e); play('again'); });
+$('restart').addEventListener('click', e => {
+  if (!G || G.lock) return;
+  tap('Restart', e); dl('web_restart', [G.moves]);
+  startGame();
+});
+$('back').addEventListener('click', e => {
+  tap('Back', e); dl('web_back', [G ? G.moves : 0]);
+  if (G && !G.over) endAttempt(G, 'quit');
+  clearInterval(clockTimer);
+  G = null; invalidate();
+  screen_ = 'web'; $('play').textContent = 'Play again'; show('start');
+  flush();
+});
+$('retry').addEventListener('click', e => { tap('Retry', e); dl('web_retry'); loading = null; screen_ = 'web'; show('start'); play('retry'); });
+for (const [id, where] of [['get1', 'start'], ['get2', 'result'], ['get3', 'error']])
+  $(id).addEventListener('click', e => { tap('Get the app', e); dl('web_get_app', [where]); flush(true); });
+for (const id of ['terms', 'privacy']) $(id).addEventListener('click', e => { tap(id, e); dl('web_link', [id]); flush(true); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { clockTick(); flush(true); } else { clockLast = null; if (G && !G.over) clockTick(); }
+});
+addEventListener('pagehide', () => { if (G && !G.over && G.moves > 0) endAttempt(G, 'quit'); flush(true); });
+addEventListener('resize', () => { clearTimeout(layout.t); layout.t = setTimeout(layout, 60); });
+setInterval(() => { if (!document.hidden) drawBg(); }, 10 * 60 * 1000);   // the sky follows the clock
+
+// ------------------------------------------------------------------ boot
+$('date').textContent = "Today's Daily · " + prettyDate(today());
+layout();
+row('session', { os: 'Web ' + (ios ? 'iOS' : /Android/.test(navigator.userAgent) ? 'Android' : (navigator.platform || '')), model: '',
+  screen: [screen.width, screen.height], locale: navigator.language || '', platform: 'web' });
+dl('web_open', [today(), 'Web', ios]);
+setTimeout(flush, 1500);
+loadLevel().catch(() => {});
+if (AUTOPLAY) setTimeout(() => $('play').click(), 1500);
+if (PROBE) {                                           // tests (~/.slicefill_ops/web_smoke2.py): read-only state + the rules engine
+  window.sf = {
+    state: () => ({ screen: screen_, date: today(), sig: L && L.sig, loaded: !!L, clock: G ? G.secs : 0, over: !!(G && G.over),
+      line: $('line').textContent, cuts: G ? G.cuts : 0, spent: G ? G.spent : 0, stars: G ? G.stars : 0, busy: tweens.length > 0 || !!(G && G.lock && !G.over),
+      queue: G ? G.queue.length : 0, blocks: G ? boardBlocks(G.cells) : 0, frame: [OX, OY, S], cells: G ? G.cells.slice() : [],
+      rowmap: G ? G.rowmap.slice() : [], pieces: G ? G.pieces.map(p => ({ cells: p.cells, color: p.color, x: p.x, y: p.y })) : [] }),
+    use(level) { L = level; loading = Promise.resolve(level); pinned = true; },   // play another baked day (its obstacles)
+    replay(level, plan) {                              // the baked solution through the same move code the page uses
+      const g = newGame(level);
+      spawn(g);
+      const end = { ok: true, why: '' };
+      for (let o = 0; o < level.objects.length && end.ok && boardBlocks(g.cells) > 0; o++) {
+        for (const c of plan.cut_plan.filter(c => c.obj === o)) {
+          const p = g.pieces.find(q => sameCells(q.cells, c.cells));
+          if (!p) { end.ok = false; end.why = 'no piece to cut (obj ' + o + ')'; break; }
+          const r = applyCut(g, p, c.axis, c.k);
+          if (r.r !== 'cut') { end.ok = false; end.why = 'cut ' + r.r; break; }
+        }
+        for (const k of plan.order) {
+          const pl = plan.place_plan[k];
+          if (pl.obj !== o || !end.ok) continue;
+          const p = g.pieces.find(q => sameCells(q.cells, pl.cells));
+          let ny = null;
+          for (const c of pl.cells) { const r = g.rowmap[c[1] + pl.at[1]]; if (r < 0) { ny = -99; break; } const v = r - c[1]; if (ny === null) ny = v; else if (v !== ny) { ny = -99; break; } }
+          if (!p || ny === -99 || !fits(g.cells, p.cells, pl.at[0], ny, p.color, g.slots)) { end.ok = false; end.why = 'drop ' + k; break; }
+          const r = applyPlace(g, p, pl.at[0], ny);
+          if (r.boom) { end.ok = false; end.why = 'boom'; }
+          if (r.cleared) break;                        // the board is empty: the game ends here (a win), shapes left or not
+        }
+      }
+      return { ok: end.ok && boardBlocks(g.cells) === 0, why: end.why, blocks: boardBlocks(g.cells), spent: g.spent, min: plan.min, stars: starsFor(g, boardBlocks(g.cells) === 0) };
+    },
+  };
+}
+})();
+</script>
+</body></html>
