@@ -614,6 +614,7 @@ function makeSprites() {
 let G = null, L = null, raf = 0, drag = null, pending = null, swipe = null, finger = null, grab = [0, 0], press = [0, 0], ghost = null;
 const tweens = [], parts = [], slashes = [], flashes = [];
 let shakeT = 0, now = 0;
+let sheet = false;                                   // the 'coming up' list (queue_view.gd sheet): tap the bubble
 function invalidate() { if (!raf) raf = requestAnimationFrame(frame); }
 function frame(t) {
   raf = 0; now = t / 1000;
@@ -650,6 +651,7 @@ function draw() {
   }
   for (const p of order) pieceDraw(p);
   fxDraw();
+  if (sheet) sheetDraw();
 }
 function hudDraw() {
   // blocks left (bar + count) on the left, the cuts left as blades on the right, the next shapes in a bubble
@@ -693,27 +695,30 @@ function boardDraw() {
       cx.fillText(String(G.bombs.get(k)), x + w / 2, y + w / 2 + 5); cx.textAlign = 'left'; cx.textBaseline = 'top';
     }
   }
-  // gold markers on the target lines that still have blocks (board.gd _targets)
-  const e = N * CS;
-  cx.fillStyle = '#ffd43b';
-  for (const y of targetRows(G)) {
-    if (!rowActive(G.cells, y)) continue;
-    const cy = y * CS + CS / 2;
-    cx.fillRect(-10, y * CS + 7, 8, CS - 14); cx.fillRect(e + 2, y * CS + 7, 8, CS - 14);
-    tri(-38, cy - 13, -22, cy, -38, cy + 13); tri(e + 38, cy - 13, e + 22, cy, e + 38, cy + 13);
-  }
-  for (const x of targetCols(G)) {
-    if (!colActive(G.cells, x)) continue;
-    const ccx = x * CS + CS / 2;
-    cx.fillRect(x * CS + 7, -10, CS - 14, 8); cx.fillRect(x * CS + 7, e + 2, CS - 14, 8);
-    tri(ccx - 13, -38, ccx, -22, ccx + 13, -38);
-  }
   if (ghost) {                                         // where the dragged shape would land
     cx.globalAlpha = 0.35;
     for (const c of ghost.cells) cx.drawImage(SP[ghost.color], (c[0] + ghost.x) * CS + 3, (c[1] + ghost.y) * CS + 3, CS - 6, CS - 6);
     cx.globalAlpha = 1;
   }
   cx.restore();
+}
+function sheetDraw() {
+  // every shape still coming, in order (queue_view.gd): tap anywhere to close
+  const top = -OY / S, bot = (H - OY) / S, q = G.queue, per = 4, cw = 150, ch = 140;
+  const rows = Math.ceil(q.length / per), ph = 120 + rows * ch + 40, py = Math.max(top + 40, (top + bot) / 2 - ph / 2);
+  cx.fillStyle = 'rgba(15,12,28,.72)'; cx.fillRect(-400, top - 50, 1520, bot - top + 100);
+  cx.fillStyle = '#2b2740'; rr(cx, 40, py, 640, ph, 30); cx.fill();
+  cx.strokeStyle = '#f783ac'; cx.lineWidth = 4; rr(cx, 40, py, 640, ph, 30); cx.stroke();
+  cx.fillStyle = '#fff'; cx.font = FONT; cx.textAlign = 'center'; cx.textBaseline = 'top';
+  cx.fillText('Coming up (' + q.length + ')', 360, py + 34);
+  q.forEach((o, i) => {
+    const [w, h] = dims(o.cells), k = Math.min(26, 110 / Math.max(w, h));
+    const mx = 360 + ((i % per) - (Math.min(per, q.length - (i / per | 0) * per) - 1) / 2) * cw, my = py + 110 + (i / per | 0) * ch + ch / 2;
+    for (const c of o.cells) cx.drawImage(SP[o.color], mx - w * k / 2 + c[0] * k + 1, my - h * k / 2 + c[1] * k + 1, k - 2, k - 2);
+    cx.fillStyle = 'rgba(255,255,255,.5)'; cx.font = '700 20px ui-rounded, system-ui, sans-serif'; cx.fillText(String(i + 1), mx - cw / 2 + 18, my - ch / 2 + 6);
+  });
+  cx.fillStyle = 'rgba(255,255,255,.5)'; cx.font = '700 22px ui-rounded, system-ui, sans-serif'; cx.fillText('Tap anywhere to close', 360, py + ph - 34);
+  cx.textAlign = 'left';
 }
 function tri(a, b, c, d, e, f) { cx.beginPath(); cx.moveTo(a, b); cx.lineTo(c, d); cx.lineTo(e, f); cx.fill(); }
 function pieceDraw(p) {
@@ -785,6 +790,8 @@ function hasPoint(p, x, y) { const c = [Math.floor((x - p.x) / CS), Math.floor((
 const rect = p => { const [w, h] = dims(p.cells); return [p.x, p.y, w * CS, h * CS]; };
 function down(x, y) {
   if (!G || G.over || G.lock) return;
+  if (sheet) { sheet = false; invalidate(); return; }
+  if (G.queue.length && Math.hypot(x - 650, y - 300) < 60) { sheet = true; ev(G, 'queue_open', [G.queue.length]); invalidate(); return; }
   for (let i = G.pieces.length - 1; i >= 0; i--) if (hasPoint(G.pieces[i], x, y)) { pending = G.pieces[i]; press = [x, y]; return; }
   swipe = [x, y]; finger = [x, y]; invalidate();
 }
